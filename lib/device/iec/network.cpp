@@ -1277,7 +1277,15 @@ void iecNetwork::task()
     static uint32_t nextSRQ = 0;
     NetworkStatus ns;
 
-    if( fnSystem.millis()>=nextSRQ )
+    // SRQ also clocks the fast serial shift register of a 1571 or 1581, so
+    // pulses are held back while they could disturb one (IECBusHandler::canSendSRQ()).
+    // Only a few are allowed between two UNLISTEN/UNTALK commands, so the gap
+    // grows fourfold after each (20, 80, 320 ms ... 5 s): a program that is busy
+    // for some seconds, or throws away what came while it printed, still gets
+    // one. The first after an UNLISTEN/UNTALK goes at once.
+    if( !canSendSRQ() ) return;
+
+    if( srqPulses()==0 || fnSystem.millis()>=nextSRQ )
     {
         for(auto it=network_data_map.begin(); it!=network_data_map.end(); it++)
         {
@@ -1288,7 +1296,8 @@ void iecNetwork::task()
             if( ns.rxBytesWaiting > 0 /*|| ns.connected == 0*/ )
                 {
                     sendSRQ();
-                    nextSRQ = fnSystem.millis() + 10;
+                    nextSRQ = fnSystem.millis() + (5u << (2*srqPulses()));
+                    break; // one pulse says it for every channel
                 }
             }
         }

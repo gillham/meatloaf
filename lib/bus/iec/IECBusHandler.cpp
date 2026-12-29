@@ -893,6 +893,8 @@ bool IECBusHandler::sendSRQByte(uint8_t data)
 
 void IECBusHandler::sendSRQ()
 {
+  if( m_srqPulses<0xFF ) m_srqPulses++;
+
 #ifdef IEC_SPLIT_SRQ
   const uint8_t pinSRQ = m_pinSRQout;
 #else
@@ -1157,6 +1159,8 @@ void IECBusHandler::begin()
   if( m_pinCTRL<0xFF )  pinMode(m_pinCTRL,  OUTPUT);
   if( m_pinRESET<0xFF ) pinMode(m_pinRESET, INPUT);
   m_flags = 0;
+  m_otherActive = false;
+  m_srqPulses = 0;
   m_currentDevice = NULL;
 
   // allow ATN to pull DATA low in hardware
@@ -1238,6 +1242,12 @@ bool IECBusHandler::canServeATN()
 bool IECBusHandler::inTransaction()
 {
   return (m_flags & (P_LISTENING|P_TALKING))!=0;
+}
+
+
+bool IECBusHandler::canSendSRQ()
+{
+  return (m_flags & P_ATN)==0 && !m_otherActive && m_srqPulses<IEC_SRQ_MAX_PULSES;
 }
 
 
@@ -1958,7 +1968,8 @@ void RAMFUNC(IECBusHandler::handleATNSequence)()
 
   m_primary = 0;
   m_secondary = 0;
-  if( receiveIECByteATN(m_primary, bytenum) && ((m_primary == 0x3f) || (m_primary == 0x5f) || (findDevice((unsigned int) m_primary & 0x1f)!=NULL)) )
+  const bool received = receiveIECByteATN(m_primary, bytenum);
+  if( received && ((m_primary == 0x3f) || (m_primary == 0x5f) || (findDevice((unsigned int) m_primary & 0x1f)!=NULL)) )
     {
       // this is either UNLISTEN or UNTALK or we were addressed
       // => receive the secondary address, assume 0 if not sent
@@ -2118,6 +2129,14 @@ void RAMFUNC(IECBusHandler::handleATNSequence)()
       // allow ATN to pull DATA low in hardware
       writePinCTRL(LOW);
     }
+
+  // remember whether a device that is not one of ours was told to listen or talk
+  // (see canSendSRQ()). An address byte that was not received counts as "no".
+  m_otherActive = received && m_primary!=0x3f && m_primary!=0x5f &&
+    ((m_primary & 0xE0)==0x20 || (m_primary & 0xE0)==0x40) && findDevice(m_primary & 0x1F)==NULL;
+
+  // an UNLISTEN or UNTALK makes a 1571 or 1581 forget the SRQ pulses it has seen
+  if( received && (m_primary==0x3f || m_primary==0x5f) ) m_srqPulses = 0;
 
   if( !(m_flags & (P_LISTENING | P_TALKING)) )
     {
@@ -2427,6 +2446,8 @@ void IECBusHandler::task()
       // falling edge on RESET pin
       m_currentDevice = NULL;
       m_flags = 0;
+      m_otherActive = false;
+      m_srqPulses = 0;
 
       // release CLK and DATA, allow ATN to pull DATA low in hardware
       writePinCLK(HIGH);

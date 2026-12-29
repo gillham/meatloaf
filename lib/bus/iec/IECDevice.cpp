@@ -50,6 +50,16 @@ void IECDevice::sendSRQ()
   if( m_handler ) m_handler->sendSRQ();
 }
 
+bool IECDevice::canSendSRQ()
+{
+  return m_handler ? m_handler->canSendSRQ() : true;
+}
+
+uint8_t IECDevice::srqPulses()
+{
+  return m_handler ? m_handler->srqPulses() : 0;
+}
+
 bool IECDevice::sendSRQByte(uint8_t data)
 {
   return m_handler ? m_handler->sendSRQByte(data) : false;

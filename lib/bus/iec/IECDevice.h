@@ -183,6 +183,8 @@ class IECDevice
   // send pulse on SRQ line (if SRQ pin was set in IECBusHandler constructor)
   void sendSRQ();
   bool sendSRQByte(uint8_t data);   // see IECBusHandler::sendSRQByte()
+  bool canSendSRQ();                // see IECBusHandler::canSendSRQ()
+  uint8_t srqPulses();              // see IECBusHandler::srqPulses()
 
  protected:
   bool       m_isActive;

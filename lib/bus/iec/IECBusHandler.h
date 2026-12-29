@@ -46,6 +46,10 @@
 
 class IECDevice;
 
+// SRQ pulses allowed between two UNLISTEN/UNTALK commands, see canSendSRQ().
+// Must stay below 8, the number that makes a byte in a 1571's or 1581's shift register.
+#define IEC_SRQ_MAX_PULSES 6
+
 class IECBusHandler
 {
  public:
@@ -147,6 +151,17 @@ class IECBusHandler
   IECDevice *findDevice(uint8_t devnr, bool includeInactive = false);
   bool canServeATN();
   bool inTransaction();
+  // False when an unrequested SRQ pulse could disturb another drive. SRQ
+  // clocks the fast serial shift register of a 1571 or 1581: eight pulses
+  // make a byte, which the drive takes as a sign of a fast serial computer,
+  // and it then stops with DATA held low. So no pulses
+  // - while a device that is not one of ours has been told to listen or talk
+  //   (from its LISTEN/TALK until the next UNLISTEN/UNTALK or RESET),
+  // - while an ATN sequence is waiting to be handled,
+  // - after IEC_SRQ_MAX_PULSES pulses since the last UNLISTEN/UNTALK/RESET.
+  bool canSendSRQ();
+  // SRQ pulses sent since the last UNLISTEN/UNTALK/RESET
+  uint8_t srqPulses() const { return m_srqPulses; }
 
   // True if the RESET pin currently reads idle (not asserted), or if this
   // board has no RESET pin wired at all. Defined inline in
@@ -312,6 +327,8 @@ class IECBusHandler
   bool m_atnInterruptEnabled;
   volatile uint8_t m_flags;
   uint8_t m_primary, m_secondary;
+  bool m_otherActive = false;
+  uint8_t m_srqPulses = 0;
 
   const char *m_lastError;
   uint8_t m_lastLevels;
